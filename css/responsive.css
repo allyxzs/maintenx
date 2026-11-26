@@ -1,0 +1,59 @@
+/* MaintenX v0.2.0 — responsive.css
+ * Comportamento responsivo: sidebar retrátil, grades fluidas,
+ * tabelas roláveis e impressão limpa. */
+
+@media (max-width: 1250px) {
+  .metric-grid { grid-template-columns: repeat(2, 1fr); }
+  .mx-statbar { grid-template-columns: repeat(2, 1fr); }
+  .mx-kanban { grid-template-columns: repeat(6, 200px); }
+}
+
+@media (max-width: 1024px) {
+  .sidebar { width: 232px; }
+  .main-content { margin-left: 232px; }
+  .topbar { padding: 0 24px; }
+  .page-wrap { padding: 28px 24px 40px; }
+  .content-grid { grid-template-columns: 1fr; }
+  .mx-rec-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 780px) {
+  .sidebar { transform: translateX(-102%); box-shadow: var(--shadow); }
+  body.nav-open .sidebar { transform: translateX(0); }
+  .main-content { margin-left: 0; }
+  .topbar { height: 58px; padding: 0 16px; }
+  .mobile-menu { display: block; }
+  .page-wrap { padding: 20px 14px 40px; }
+  .mx-module-head { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .mx-module-head h2 { font-size: 21px; }
+  .metric-grid, .mx-statbar { grid-template-columns: repeat(2, 1fr); gap: 9px; }
+  .metric-card { min-height: 112px; padding: 13px; }
+  .metric-card strong { font-size: 18px; }
+  .mx-hero { flex-direction: column; align-items: flex-start; }
+  .mx-menya-id h2 { font-size: 18px; }
+  .mx-detail-grid { grid-template-columns: 1fr; }
+  .mx-filters { align-items: stretch; }
+  .mx-filter { flex: 1 1 44%; }
+  .mx-chat-bar { flex-direction: column; }
+  .mx-bubble { max-width: 100%; }
+  .mx-alert-item { grid-template-columns: 30px 1fr; }
+  .mx-alert-item .mx-row-actions { grid-column: 1 / -1; }
+  .mx-modal { padding: 18px 15px; }
+  .mx-rec-top { flex-wrap: wrap; }
+}
+
+@media (max-width: 440px) {
+  .metric-grid, .mx-statbar { grid-template-columns: 1fr; }
+  .mx-kanban { grid-template-columns: repeat(6, 84vw); }
+}
+
+/* Impressão: só o conteúdo do relatório */
+@media print {
+  .sidebar, .topbar, .mx-module-actions, .mx-filters, .mx-report-actions,
+  .mx-toasts, .mx-modal-backdrop, .mx-alert-list .mx-row-actions { display: none !important; }
+  .main-content { margin: 0; }
+  body, .mx-report { background: #fff; color: #111; }
+  .mx-report { border: 0; padding: 0; }
+  table { min-width: 0; }
+  th, td { border-color: #bbb; color: #111; }
+}

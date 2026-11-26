@@ -1,0 +1,6 @@
+# MaintenX v0.2.0
+# Sem build, sem dependências: quase nada a ignorar.
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

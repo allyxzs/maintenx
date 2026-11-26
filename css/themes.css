@@ -1,0 +1,64 @@
+/* MaintenX v0.2.0 — themes.css
+ * Tokens de cor, tipografia e tema escuro (padrão, sala de controle)
+ * e claro (papel de trabalho). Fontes com alternativas locais. */
+:root {
+  /* identidade */
+  --ink: #e8f2ec;
+  --ink-soft: #a9bcb2;
+  --muted: #7d918a;
+  --paper: #0d1d18;
+  --surface: #122822;
+  --surface-2: #16332a;
+  --line: #24473c;
+  --line-soft: #1d3a31;
+  --mint: #54d69b;
+  --mint-deep: #54d69b;
+  --mint-ink: #0d1d18;
+  --amber: #f1b75d;
+  --blue: #7dabf9;
+  --purple: #b39df0;
+  --red: #f0857f;
+  --shadow: 0 15px 40px rgba(0, 0, 0, .28);
+  --font-display: 'Space Grotesk', 'Segoe UI', 'Trebuchet MS', sans-serif;
+  --font-body: 'DM Sans', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  color-scheme: dark;
+}
+
+/* Tema claro: superfícies de trabalho */
+:root[data-theme="claro"] {
+  --ink: #10251f;
+  --ink-soft: #52635d;
+  --muted: #8c9a95;
+  --paper: #f7faf8;
+  --surface: #ffffff;
+  --surface-2: #f0f5f2;
+  --line: #e4ebe7;
+  --line-soft: #edf1ef;
+  --mint: #1fbf7a;
+  --mint-deep: #18875d;
+  --mint-ink: #092419;
+  --amber: #c88721;
+  --blue: #4c7fd6;
+  --purple: #8d6bdd;
+  --red: #d05a52;
+  --shadow: 0 15px 40px rgba(16, 37, 31, .06);
+  color-scheme: light;
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
+}
+h1, h2, h3, h4, strong { font-family: var(--font-display); letter-spacing: -0.02em; }
+a { color: var(--mint); }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
