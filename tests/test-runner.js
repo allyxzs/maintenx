@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — executor de testes sem dependências.
+/* MaintenX v0.3.0 — executor de testes sem dependências.
  * Cada teste recebe uma função e reporta pass/fail; armazenamento real nunca é usado.
  * O runner carrega os mesmos módulos de domínio em uma página isolada. */
 (function () {
@@ -42,11 +42,14 @@
   test('integridade de relacionamento equipamento → ordem', function () {
     var d = db(), o = addOrder(d); assert(d.equipment.some(function (e) { return e.id === o.equipmentId; }));
   });
-  test('estoque não fica negativo', function () {
-    var d = db(), p = d.parts[0];
-    assert(6 > p.qty, 'pré-condição');
-    var after = p.qty - 6;
-    assert(after < 0, 'pré-condição de saída inválida');
+  test('estoque não fica negativo (regra real de movimentação)', function () {
+    var p = { qty: 5, unit: 'un' };
+    var threw = false;
+    try { MX.Inventory.applyMovement(p, 'saida', 6); } catch (e) { threw = true; }
+    assert(threw, 'saída maior que o saldo deveria lançar erro');
+    equal(MX.Inventory.applyMovement(p, 'saida', 5).after, 0);
+    equal(MX.Inventory.applyMovement(p, 'ajuste', 2).after, 2);
+    equal(MX.Inventory.applyMovement(p, 'entrada', 3).after, 8);
   });
   test('MTTR é média das durações concluídas', function () {
     var d = db();
@@ -87,6 +90,112 @@
   test('duplicidade de OS preventiva é identificável', function () {
     var d = db(); d.plans = [{ id: 'P1', equipmentId: 'E1', task: 'Inspeção', active: true }]; d.orders = [{ id: 'OS1', planId: 'P1', status: 'planejada' }];
     assert(MX.Preventive.hasOpenOrder(d, 'P1'));
+  });
+
+  test('data impossível 31/02 é rejeitada', function () {
+    assert(!MX.Valid.isISODate('2026-02-31'));
+    assert(MX.Valid.isISODate('2024-02-29'));
+    assert(!MX.Valid.isISODate('2026-02-29'));
+    equal(U.fmtDate('2026-02-31'), '—');
+  });
+  test('número pt-BR com milhar e vírgula', function () {
+    equal(MX.Valid.num('1.500,50'), 1500.5);
+    equal(MX.Valid.num('1.500'), 1500);
+    equal(MX.Valid.num('2,5'), 2.5);
+    equal(MX.Valid.num('2.5'), 2.5);
+    assert(isNaN(MX.Valid.num('0x10')));
+    assert(isNaN(MX.Valid.num('12abc')));
+  });
+  test('duração negativa da ordem é rejeitada', function () {
+    var v = MX.Valid.validateOrder({ title: 'x', equipmentId: 'E1', type: 'corretiva', priority: 'alta', status: 'aberta', openedAt: '2026-01-01', durationHours: '-5' });
+    assert(!v.ok && !!v.errors.durationHours);
+  });
+  test('conclusão anterior à abertura é rejeitada', function () {
+    var v = MX.Valid.validateOrder({ title: 'x', equipmentId: 'E1', type: 'corretiva', priority: 'alta', status: 'concluida', openedAt: '2026-01-10', completedAt: '2026-01-05' });
+    assert(!v.ok && !!v.errors.completedAt);
+  });
+  test('CSV neutraliza fórmula com espaços e preserva negativo', function () {
+    assert(U.csvCell(' =2+2').indexOf("'") === 0);
+    equal(U.csvCell('-5'), '-5');
+    assert(U.csvCell('-2+2').indexOf("'") === 0);
+  });
+  test('nextId nunca reutiliza id existente', function () {
+    var d = db(); d.orders = [{ id: 'OS-0007' }]; d.meta.seq = {};
+    equal(U.nextId(d, 'OS'), 'OS-0008');
+  });
+  test('plano por horas vence pelo contador do equipamento', function () {
+    var d = db();
+    d.equipment[0].hours = 1600;
+    var p = { id: 'PLAN-1', equipmentId: 'E1', task: 'Óleo', frequencyType: 'horas', frequencyValue: 500, lastDoneHours: 1000, active: true, checklist: ['x'] };
+    equal(MX.Preventive.dueInfo(d, p).state, 'vencida');
+    d.equipment[0].hours = 1470;
+    equal(MX.Preventive.dueInfo(d, p).state, 'proxima');
+    d.equipment[0].hours = 1200;
+    equal(MX.Preventive.dueInfo(d, p).state, 'ok');
+    p.lastDoneHours = null;
+    equal(MX.Preventive.dueInfo(d, p).state, 'sem-base');
+  });
+  test('Menya e alertas enxergam preventiva vencida por horas', function () {
+    var d = db();
+    d.equipment[0].hours = 2000;
+    d.plans = [{ id: 'PLAN-1', equipmentId: 'E1', task: 'Óleo', frequencyType: 'horas', frequencyValue: 500, lastDone: '2026-01-01', lastDoneHours: 1000, active: true, checklist: ['x'] }];
+    assert(MX.Menya.overduePreventive(d).length === 1);
+    assert(MX.Alerts.compute(d).some(function (a) { return a.cat === 'prevenc'; }));
+  });
+  test('falhas sem palavra-chave não viram recorrência', function () {
+    var d = db();
+    addOrder(d, { title: 'Problema A', completedAt: U.daysAgoISO(3) });
+    addOrder(d, { title: 'Problema B', completedAt: U.daysAgoISO(4) });
+    addOrder(d, { title: 'Problema C', completedAt: U.daysAgoISO(5) });
+    equal(MX.Menya.recurringFailures(d).length, 0);
+  });
+  test('excesso de manutenção ignora ordens canceladas', function () {
+    var d = db(); d.settings.tech.excessoManut = 2;
+    addOrder(d, { status: 'cancelada', openedAt: U.daysAgoISO(2) });
+    addOrder(d, { status: 'cancelada', openedAt: U.daysAgoISO(3) });
+    assert(!MX.Menya.generate(d).some(function (r) { return r.id.indexOf('excessive') === 0; }));
+  });
+  test('assistente entende pergunta sobre peças', function () {
+    var d = db(); d.parts[0].qty = 0;
+    assert(MX.Menya.ask(d, 'Quais peças estão baixas?').text.indexOf('Rolamento') >= 0);
+  });
+  test('custo: concluída sem custo real não vira estimativa; peças somam', function () {
+    var d = db();
+    addOrder(d, { completedAt: '2026-01-05', costActual: 0, costEstimate: 900 });
+    d.movements = [{ id: 'MOV-1', partId: 'P1', type: 'saida', qty: 1, orderId: 'OS-1', date: '2026-01-05', totalCost: 120 }];
+    var c = M.costs(d, '2026-01-01', '2026-01-31');
+    equal(c.total, 120); equal(c.partsCost, 120); equal(c.laborCost, 0);
+  });
+  test('backup adulterado é rejeitado na validação profunda', function () {
+    var v = MX.Valid.validateBackup({ app: 'MaintenX', kind: 'backup', schema: 2, data: {
+      equipment: [{ id: 'E1', code: 'MT', name: 'Motor', installDate: '2020-01-01', hours: 0, state: 'zzz', criticality: 'alta' }],
+      technicians: [], orders: [], plans: [], parts: [], movements: [], settings: {}, meta: {} } });
+    assert(!v.ok);
+    var v2 = MX.Valid.validateBackup({ app: 'MaintenX', kind: 'backup', schema: 1, data: {
+      equipment: [], technicians: [], orders: [{ id: 'OS-1', title: 'x', equipmentId: 'NOPE', type: 'corretiva', priority: 'alta', status: 'aberta', openedAt: '2026-01-01' }],
+      plans: [], parts: [], movements: [], settings: {}, meta: {} } });
+    assert(!v2.ok, 'vínculo quebrado deveria rejeitar');
+  });
+  test('importação CSV de equipamentos com duplicado e erro de linha', function () {
+    var d = db();
+    var csv = 'codigo;nome;categoria;instalacao;horas;criticidade\n' +
+      'MT-02;Motor 2;Motor;15/03/2021;12.400;alta\n' +
+      'MT-01;Duplicado;Motor;2021-01-01;10;media\n' +
+      'MT-03;Data ruim;Motor;31/02/2021;10;media';
+    var plan = MX.Importer.planEquipment(d, csv);
+    equal(plan.ok.length, 1);
+    equal(plan.ok[0].hours, 12400);
+    equal(plan.ok[0].installDate, '2021-03-15');
+    equal(plan.errors.length, 2);
+  });
+  test('importação CSV de peças com preço pt-BR e aspas', function () {
+    var d = db();
+    var csv = 'codigo,nome,unidade,saldo,minimo,preco,localizacao\n' +
+      'ROL-1,"Rolamento, blindado",un,8,4,"32,90",A1-03';
+    var plan = MX.Importer.planParts(d, csv);
+    equal(plan.ok.length, 1);
+    equal(plan.ok[0].name, 'Rolamento, blindado');
+    equal(plan.ok[0].unitPrice, 32.9);
   });
 
   window.MXTest = {
