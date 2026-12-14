@@ -1,36 +1,43 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="MaintenX v0.2.0 — sistema inteligente de gestão de manutenção industrial" width="100%" />
+<img src="docs/assets/cover.png" alt="MaintenX v0.3.0 — sistema inteligente de gestão de manutenção industrial" width="100%" />
 
 # MaintenX
 
 **Sistema inteligente de gestão de manutenção industrial (CMMS).**
 
-v0.2.0 — MVP funcional: ordens de serviço, equipamentos, preventivas, estoque, equipe, indicadores calculados, central de alertas e a Menya, um assistente operacional baseado em regras. Tudo local, no seu navegador, sem servidor e sem dependências.
+v0.3.0 — ordens de serviço, equipamentos, preventivas por dias **e por horas de operação** com agenda, estoque, equipe, indicadores calculados, importação CSV, central de alertas e a Menya, um assistente operacional baseado em regras. Tudo local, no seu navegador, sem servidor e sem dependências.
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-0.2.0-54D69B)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-0.3.0-54D69B)](CHANGELOG.md)
 [![Stack](https://img.shields.io/badge/stack-HTML%20%2B%20CSS%20%2B%20JS%20puro-10251F)](#-tecnologias)
 [![Dependências](https://img.shields.io/badge/depend%C3%AAncias-0-54D69B)](#)
 [![Dados](https://img.shields.io/badge/dados-localStorage-2F594A)](#-persist%C3%AAncia)
+[![CI](https://github.com/allyxzs/maintenx/actions/workflows/ci.yml/badge.svg)](https://github.com/allyxzs/maintenx/actions/workflows/ci.yml)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-a9bcb2)](LICENSE)
 
 </div>
 
 ---
 
-> **Aviso honesto:** as imagens abaixo são representações visuais ilustrativas da interface e dos módulos — não são capturas de tela de uma instalação real. Os números aparecem como exemplos de leitura.
+![MaintenX v0.3.0 em uso com os dados demonstrativos](docs/assets/demo.gif)
 
-![Painel do MaintenX — representação visual ilustrativa](assets/dashboard-preview.svg)
+| Dashboard | Preventivas: agenda + vencimento por horas |
+|---|---|
+| ![Dashboard](docs/assets/dashboard.png) | ![Preventivas](docs/assets/preventivas.png) |
+| **Menya Intelligence** | **Equipamentos + importação CSV** |
+| ![Menya](docs/assets/menya.png) | ![Equipamentos](docs/assets/equipamentos.png) |
+
+> Capturas reais da v0.3.0 rodando com os dados demonstrativos incluídos no sistema.
 
 ## O problema que o MaintenX resolve
 
 Manutenção em planilhas, cadernos e WhatsApp produz sempre o mesmo resultado: manutenção esquecida vira falha inesperada, a falta de histórico dificulta o diagnóstico, peças sem controle viram compra emergencial e a ausência de indicadores produz decisões no escuro. O MaintenX centraliza equipamentos, ordens, estoque e equipe em um só lugar — e calcula, a partir dos seus próprios registros, os indicadores que dizem onde a operação está doendo.
 
-## Funcionalidades implementadas (v0.2.0)
+## Funcionalidades implementadas (v0.3.0)
 
 - **Ordens de serviço completas** — criar, editar, excluir com confirmação, pesquisar, filtrar, transições de status com fluxo validado, tabela e Kanban (botões acessíveis + arrastar e soltar), histórico de alterações, custos, horas e exportação CSV.
 - **Equipamentos** — ficha técnica completa, criticidade, estado operacional, leituras de horas de operação (base do MTBF), histórico por ativo e exclusão bloqueada quando há registros vinculados.
-- **Manutenção preventiva** — planos por dias ou horas, situação calculada (vencida / próxima / em dia), execução com checklist obrigatório, geração de OS com prevenção de duplicidade.
+- **Manutenção preventiva** — planos por dias ou **por horas de operação** (base do contador registrada na última execução; plano antigo sem base é sinalizado, nunca inventado), **agenda de vencidas + próximos 30 dias**, situação calculada (vencida / próxima / em dia / sem base), execução com checklist obrigatório, geração de OS com prevenção de duplicidade.
 - **Estoque** — peças com mínimo, movimentações entrada/saída/ajuste dentro de transação (saldo negativo é impossível), consumo vinculado a OS, histórico e CSV.
 - **Equipe técnica** — cadastro, disponibilidade, carga de trabalho e duração média por técnico, calculados dos registros (sem autenticação fictícia).
 - **Dashboard executivo** — disponibilidade, MTTR, MTBF, custos, ordens abertas/atrasadas/concluídas, críticos, taxa preventiva, gráficos SVG de falhas, custos e prioridades, filtro por período — tudo recalculado após cada alteração.
@@ -38,7 +45,8 @@ Manutenção em planilhas, cadernos e WhatsApp produz sempre o mesmo resultado: 
 - **Menya Intelligence** — motor local de regras e estatística descritiva: falhas recorrentes, excesso de manutenção, aumento de custos, atrasos, críticos, preventivas vencidas e estoque baixo. Cada recomendação mostra evidências, período, regra acionada, recomendação e limitações. Limites configuráveis.
 - **Assistente Menya** — perguntas em português respondidas com consultas calculadas (não é IA generativa).
 - **Relatórios** — 8 relatórios com filtros, CSV, JSON e impressão/PDF nativos.
-- **Backup** — exportação/importação JSON com validação estrutural e confirmação antes de sobrescrever.
+- **Importação CSV** — equipamentos e peças a partir de planilha (`;` ou `,`, aspas, números pt-BR como `1.500,50`, datas `DD/MM/AAAA`), com prévia, erros por linha e duplicados ignorados.
+- **Backup** — exportação/importação JSON com **validação profunda** (registros, enums, números, datas e vínculos; esquema 1 ou 2) e confirmação antes de sobrescrever.
 - **Temas** — escuro (sala de controle), claro e automático, salvos nas configurações.
 
 ## Módulos
@@ -48,7 +56,7 @@ Manutenção em planilhas, cadernos e WhatsApp produz sempre o mesmo resultado: 
 | Dashboard executivo | ✅ funcional | Indicadores calculados + gráficos SVG + filtro de período |
 | Ordens de serviço | ✅ funcional | CRUD, Kanban, fluxo de status, histórico, custos, CSV |
 | Equipamentos | ✅ funcional | Ficha técnica, criticidade, contadores de horas, proteção de vínculos |
-| Preventivas | ✅ funcional | Planos, vencimentos calculados, checklist, geração de OS |
+| Preventivas | ✅ funcional | Planos por dias/horas, agenda 30 dias, checklist, geração de OS |
 | Estoque | ✅ funcional | Movimentações transacionais, mínimos, histórico, CSV |
 | Equipe técnica | ✅ funcional | Cadastro, disponibilidade, indicadores individuais |
 | Relatórios | ✅ funcional | 8 relatórios, filtros, CSV/JSON, impressão |
@@ -74,7 +82,7 @@ flowchart LR
     AL[alerts.js<br>central de alertas]
   end
   subgraph Core["Núcleo"]
-    ST[storage.js<br>schema v1 · transações]
+    ST[storage.js<br>schema v2 · transações]
     VA[validation.js]
     CO[core.js<br>utils · CSV · eventos]
     SE[seed.js<br>dados demo]
@@ -87,7 +95,7 @@ O fluxo é sempre o mesmo: um módulo de interface valida a entrada (validation.
 
 ## Tecnologias
 
-HTML5, CSS3 e JavaScript (ES5+ para máxima compatibilidade), SVG nativo para gráficos e diagramas, localStorage, Blob/URL e Intl para formatação. **Zero dependências, zero build, zero servidor.** As fontes Space Grotesk e DM Sans são opcionais (Google Fonts); sem internet, o sistema usa alternativas locais do sistema.
+HTML5, CSS3 e JavaScript (ES5+ para máxima compatibilidade), SVG nativo para gráficos e diagramas, localStorage, Blob/URL e Intl para formatação. **Zero dependências, zero build, zero servidor.** Nenhuma fonte externa é carregada: a pilha tipográfica usa fontes do sistema (com Space Grotesk/DM Sans apenas se já instaladas).
 
 ## Utilização local
 
@@ -101,7 +109,7 @@ No primeiro acesso, o sistema sugere carregar os **dados demonstrativos** (marca
 
 ## Persistência
 
-Os dados vivem no `localStorage` sob a chave `maintenx.v1`, com esquema versionado (`meta.schema`). Toda escrita passa por transação: se o armazenamento falhar (cota, modo privado), a operação é revertida e o usuário é avisado — nunca há "salvo com sucesso" falso. Dados corrompidos são arquivados (chave `.corrupt.<timestamp>`) e o sistema recomeça limpo.
+Os dados vivem no `localStorage` sob a chave `maintenx.v1`, com esquema versionado (`meta.schema`, atual: 2; dados da v1 migram automaticamente). Toda escrita passa por transação: se o armazenamento falhar (cota, modo privado), a operação é revertida e o usuário é avisado — nunca há "salvo com sucesso" falso. Dados corrompidos são arquivados (chave `.corrupt.<timestamp>`) e o sistema recomeça limpo.
 
 **Limitações do localStorage, assumidas e documentadas:** os dados não sincronizam entre dispositivos ou navegadores; limpar os dados do site apaga tudo; não há proteção contra acesso local ao computador; a cota é limitada (~5 MB). Use a exportação de backup com frequência — ela gera um JSON validável e reimportável.
 
@@ -113,7 +121,7 @@ Os dados vivem no `localStorage` sob a chave `maintenx.v1`, com esquema versiona
 | MTBF | horas de operação no período ÷ nº de falhas no período | Falhas = corretivas concluídas; horas vêm das leituras de contador |
 | Disponibilidade | MTBF ÷ (MTBF + MTTR) × 100 | Requer MTBF e MTTR calculáveis |
 | Taxa preventiva | preventivas concluídas ÷ total concluído × 100 | No período |
-| Custo | estimado ou real das ordens + consumo de peças | Canceladas não contam |
+| Custo | real das concluídas + estimado das abertas + peças consumidas vinculadas | Canceladas não contam; concluída com custo real 0 não vira estimativa |
 
 Quando não há dados suficientes, os cartões exibem **"Dados insuficientes"** — o sistema nunca inventa números.
 
@@ -123,17 +131,17 @@ A Menya é um **motor de análise baseado em regras e estatística descritiva**,
 
 ## Testes
 
-Abra `tests/index.html`: 15 testes de domínio escritos em JavaScript puro (ordens, validação, estoque, MTTR, MTBF, disponibilidade, regras da Menya, alertas, CSV, backup, duplicidade), executados sobre um banco **em memória** — o localStorage real nunca é tocado. A página mostra aprovados/falhados por teste; o resultado exibido é o da sua execução real no seu navegador.
+Abra `tests/index.html` ou rode `make verify` (Node, sem dependências): **29 testes** de domínio (validação, datas impossíveis, números pt-BR, estoque, MTTR/MTBF/disponibilidade, custos, preventivas por horas, Menya, alertas, CSV de exportação e importação, backup adulterado, IDs), executados sobre um banco **em memória** — o localStorage real nunca é tocado. A CI roda a mesma suíte a cada push.
 
 ## Estrutura
 
 ```text
-MaintenX-v0.2.0/
+MaintenX-v0.3.0/
 ├── index.html
 ├── css/            themes · components · responsive
 ├── js/             core · validation · storage · metrics · seed · menya · alerts
 │                   ui · charts · orders · equipment · preventive · inventory
-│                   technicians · dashboard · reports · views · settings · router
+│                   technicians · dashboard · reports · views · settings · importer · router
 ├── tests/          index.html + runner (banco em memória)
 ├── assets/         logos, banner, preview e favicon (SVG)
 └── docs            README · CHANGELOG · ARCHITECTURE · SECURITY · STATUS · DELIVERY_REPORT
@@ -145,7 +153,7 @@ MVP **local e monousuário**: sem backend, sem autenticação, sem sincronizaç�
 
 ## Roadmap
 
-**v0.3** — leitura de QR Code por câmera (BarcodeDetector), anexos leves por ordem, calendário de preventivas. **v0.4** — importação de CSV de equipamentos/peças, gráfico de Gantt do backlog. **v1.0** — sincronização opcional via arquivo/servidor próprio, multiunidades.
+**v0.4** — leitura de QR Code por câmera (BarcodeDetector), anexos leves por ordem, gráfico de Gantt do backlog. **v1.0** — sincronização opcional via arquivo/servidor próprio, multiunidades.
 
 ## Licença
 
