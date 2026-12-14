@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — reports.js
+/* MaintenX v0.3.0 — reports.js
  * Relatórios: ordens, equipamentos, custos, falhas, preventiva, estoque,
  * produtividade e recomendações. Filtros, CSV, JSON e impressão/PDF nativos. */
 window.MX = window.MX || {};
@@ -79,8 +79,8 @@ MX.Reports = (function () {
     }
     if (state.kind === 'preventiva') {
       var rows5 = db.plans.map(function (p) {
-        var info = MX.Preventive.dueInfo(p);
-        var due = info.due ? U.fmtDate(info.due) : 'por horas';
+        var info = MX.Preventive.dueInfo(db, p);
+        var due = info.due ? U.fmtDate(info.due) : MX.Preventive.dueLabel(info, p);
         return [p.id, p.task, eqName(db, p.equipmentId), p.frequencyType === 'dias' ? p.frequencyValue + ' dias' : p.frequencyValue + ' h', U.fmtDate(p.lastDone), due, info.state];
       });
       return { title: 'Relatório de manutenção preventiva', period: 'Situação atual', headers: ['Plano', 'Tarefa', 'Equipamento', 'Periodicidade', 'Última execução', 'Próximo vencimento', 'Situação'], rows: rows5 };

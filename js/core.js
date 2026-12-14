@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — core.js
+/* MaintenX v0.3.0 — core.js
  * Utilidades puras: constantes de domínio, formatação, datas, IDs, CSV, eventos.
  * Nenhuma função aqui toca o DOM. */
 window.MX = window.MX || {};
@@ -72,7 +72,10 @@ MX.U = (function () {
   function dateOnly(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
     if (!m) return null;
-    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    /* rejeita datas impossíveis (31/02 viraria 03/03 no rollover do Date) */
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
+    return d;
   }
 
   function addDaysISO(iso, n) {
@@ -120,7 +123,7 @@ MX.U = (function () {
   function fmtDateTime(isoTs) {
     var d = toDate(isoTs);
     if (!d) return '—';
-    return fmtDate(d.toISOString().slice(0, 10)) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    return fmtDate(d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
 
   function fmtMoney(v) {
@@ -142,7 +145,7 @@ MX.U = (function () {
   }
 
   function fmtHours(h) {
-    if (h == null || !isFinite(h)) return '—';
+    if (h == null || !isFinite(h) || h < 0) return '—';
     var total = Math.round(h * 60);
     var d = Math.floor(total / 1440);
     var hh = Math.floor((total % 1440) / 60);
@@ -159,9 +162,19 @@ MX.U = (function () {
   }
 
   /* IDs sequenciais por prefixo: OS-0001, EQ-0001… */
+  var ID_LISTS = { OS: 'orders', EQ: 'equipment', TEC: 'technicians', PLAN: 'plans', PEC: 'parts', MOV: 'movements' };
   function nextId(db, prefix) {
+    db.meta = db.meta || {};
     var seq = db.meta.seq = db.meta.seq || {};
-    var n = (seq[prefix] || 0) + 1;
+    var n = Math.max(0, Math.floor(Number(seq[prefix]) || 0));
+    /* nunca reutiliza um ID já existente, mesmo se seq vier zerado de um backup */
+    var list = db[ID_LISTS[prefix]] || [];
+    var re = new RegExp('^' + prefix + '-(\\d+)$');
+    list.forEach(function (r) {
+      var m = r && re.exec(String(r.id || ''));
+      if (m) n = Math.max(n, +m[1]);
+    });
+    n += 1;
     seq[prefix] = n;
     return prefix + '-' + pad(n, 4);
   }
@@ -206,7 +219,8 @@ MX.U = (function () {
   function csvCell(v) {
     var s = (v == null) ? '' : String(v);
     if (typeof v === 'number' && isFinite(v)) s = String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    /* fórmula mesmo com espaços à frente; número negativo puro continua número */
+    if (/^\s*[=+@\t\r]/.test(s) || /^\s*-(?![0-9]+(?:[.,][0-9]+)?\s*$)/.test(s)) s = "'" + s;
     if (/[",;\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }

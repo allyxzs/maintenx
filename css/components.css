@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — components.css
+/* MaintenX v0.3.0 — components.css
  * Componentes de layout e interação. Visual: sala de controle industrial,
  * superfícies quietas, verde-luz reservado a ação/estado. */
 
@@ -265,3 +265,12 @@ td:first-child { color: var(--ink); font-weight: 600; }
 .mx-suggestion { font-size: 10px; padding: 7px 9px; text-align: left; white-space: normal; }
 .mx-chat-bar { display: flex; gap: 8px; margin-top: 12px; }
 .mx-chat-bar input { flex: 1; }
+
+/* ---- v0.3.0: agenda preventiva + importação CSV ---- */
+.mx-agenda { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 14px 0; background: var(--surface); }
+.mx-agenda h3 { margin: 0 0 10px; font-size: 15px; }
+.mx-agenda-item { display: flex; gap: 14px; align-items: baseline; padding: 7px 10px; border-left: 3px solid var(--line); margin: 4px 0; background: var(--surface-2); border-radius: 0 8px 8px 0; }
+.mx-agenda-item strong { min-width: 92px; font-variant-numeric: tabular-nums; color: var(--mint-deep); }
+.mx-import-template { background: var(--surface-2); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12px; overflow-x: auto; white-space: pre; }
+.mx-import-preview p { margin: 6px 0; }
+@media print { .mx-agenda { break-inside: avoid; } }

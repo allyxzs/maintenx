@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — technicians.js
+/* MaintenX v0.3.0 — technicians.js
  * Equipe técnica: cadastro, disponibilidade, carga de trabalho e
  * indicadores individuais calculados a partir das ordens. */
 window.MX = window.MX || {};

@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — dashboard.js
+/* MaintenX v0.3.0 — dashboard.js
  * Dashboard executivo: indicadores calculados a partir dos registros,
  * com filtro de período e atualização automática após cada alteração. */
 window.MX = window.MX || {};
@@ -117,7 +117,7 @@ MX.Dashboard = (function () {
     grid.appendChild(metricCard('MTBF', s.mtbf == null ? 'Dados insuficientes' : U.fmtHours(s.mtbf),
       s.mtbf == null ? 'Falhas e horas de operação' : 'Operação média entre falhas', { tone: 'blue', icon: '⌁' }));
     grid.appendChild(metricCard('Custo no período', U.fmtMoney(s.costs.total),
-      s.costs.total === 0 ? 'Sem custos registrados' : 'Estimado + real das ordens', { tone: 'purple', icon: '◇' }));
+      s.costs.total === 0 ? 'Sem custos registrados' : 'Real das concluídas + estimado das abertas + peças', { tone: 'purple', icon: '◇' }));
     grid.appendChild(metricCard('Ordens em aberto', String(s.openCount),
       s.lateCount > 0 ? s.lateCount + ' atrasada(s)' : 'Nenhuma atrasada', { tone: 'blue', icon: '◒', footCls: s.lateCount > 0 ? 'negative' : 'positive' }));
     grid.appendChild(metricCard('Concluídas no período', String(s.doneCount),

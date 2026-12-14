@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — views.js
+/* MaintenX v0.3.0 — views.js
  * Páginas da Menya (painel + assistente) e da Central de alertas. */
 window.MX = window.MX || {};
 

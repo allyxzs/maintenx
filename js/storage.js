@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — storage.js
+/* MaintenX v0.3.0 — storage.js
  * Camada central de persistência em localStorage.
  * Schema versionado, migração, validação de leitura, backup/restore. */
 window.MX = window.MX || {};
@@ -8,7 +8,7 @@ MX.Store = (function () {
 
   var U = MX.U;
   var KEY = 'maintenx.v1';
-  var SCHEMA = 1;
+  var SCHEMA = 2;
 
   function defaults() {
     return {
@@ -52,12 +52,17 @@ MX.Store = (function () {
 
   function isHealthy(db) {
     if (!db || typeof db !== 'object') return false;
-    if (db.meta && db.meta.schema && db.meta.schema !== SCHEMA) return false;
+    if (db.meta && db.meta.schema && (db.meta.schema < 1 || db.meta.schema > SCHEMA)) return false;
     var lists = ['equipment', 'technicians', 'orders', 'plans', 'parts', 'movements'];
     for (var i = 0; i < lists.length; i++) {
       if (!Array.isArray(db[lists[i]])) return false;
+      for (var j = 0; j < db[lists[i]].length; j++) {
+        var r = db[lists[i]][j];
+        if (!r || typeof r !== 'object' || Array.isArray(r) || typeof r.id !== 'string') return false;
+      }
     }
-    return !!(db.settings && db.meta);
+    return !!(db.settings && typeof db.settings === 'object' && !Array.isArray(db.settings) &&
+      db.meta && typeof db.meta === 'object' && !Array.isArray(db.meta));
   }
 
   function read() {
@@ -74,9 +79,11 @@ MX.Store = (function () {
   }
 
   function migrate(db) {
-    /* Versão atual é 1; estrutura pronta para migrações futuras.
-       Ex.: if (db.meta.schema < 2) { …transformações…; db.meta.schema = 2; } */
-    db.settings = db.settings || {};
+    /* v1 → v2: planos por horas ganham lastDoneHours (base do contador).
+       Plano antigo sem base fica null = "sem base" até a próxima execução —
+       a migração não inventa um vencimento que não conhece. */
+    if (!db.settings || typeof db.settings !== 'object' || Array.isArray(db.settings)) db.settings = {};
+    if (!db.settings.tech || typeof db.settings.tech !== 'object' || Array.isArray(db.settings.tech)) db.settings.tech = {};
     var d = defaults();
     Object.keys(d.settings).forEach(function (k) {
       if (db.settings[k] === undefined) db.settings[k] = d.settings[k];
@@ -86,14 +93,18 @@ MX.Store = (function () {
         if (db.settings.tech[k] === undefined) db.settings.tech[k] = d.settings.tech[k];
       });
     }
-    db.counters = db.counters || {};
-    db.alertsRead = db.alertsRead || [];
-    db.menyaDismissed = db.menyaDismissed || [];
+    if (!db.counters || typeof db.counters !== 'object' || Array.isArray(db.counters)) db.counters = {};
+    Object.keys(db.counters).forEach(function (k) { if (!Array.isArray(db.counters[k])) delete db.counters[k]; });
+    if (!Array.isArray(db.alertsRead)) db.alertsRead = [];
+    if (!Array.isArray(db.menyaDismissed)) db.menyaDismissed = [];
+    (db.plans || []).forEach(function (p) {
+      if (p.frequencyType === 'horas' && p.lastDoneHours === undefined) p.lastDoneHours = null;
+    });
     db.demoLoaded = !!db.demoLoaded;
     db.demoRemoved = !!db.demoRemoved;
-    db.meta = db.meta || {};
+    if (!db.meta || typeof db.meta !== 'object' || Array.isArray(db.meta)) db.meta = {};
     db.meta.schema = SCHEMA;
-    db.meta.seq = db.meta.seq || {};
+    if (!db.meta.seq || typeof db.meta.seq !== 'object' || Array.isArray(db.meta.seq)) db.meta.seq = {};
     return db;
     }
 

@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — ui.js
+/* MaintenX v0.3.0 — ui.js
  * Componentes de interface: modal acessível, toasts, confirmação,
  * tooltips, skeleton de carregamento e helpers de formulário.
  * Todo conteúdo dinâmico entra por textContent/createElement (sem innerHTML). */

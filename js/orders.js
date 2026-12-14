@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — orders.js
+/* MaintenX v0.3.0 — orders.js
  * Módulo de ordens de serviço: CRUD, tabela e kanban, filtros, histórico,
  * custos, tempo de execução e exportação CSV. */
 window.MX = window.MX || {};
@@ -49,7 +49,8 @@ MX.Orders = (function () {
     var tecOpts = [{ value: '', label: 'Sem atribuição' }].concat(db.technicians.map(function (t) {
       return { value: t.id, label: t.name + ' (' + t.specialty + ')' };
     }));
-    var statusKeys = existing ? Object.keys(U.STATUS) : ['aberta', 'planejada'];
+    /* edição respeita o mesmo fluxo do Kanban: status atual + transições permitidas */
+    var statusKeys = existing ? [existing.status].concat(U.FLOW[existing.status] || []) : ['aberta', 'planejada'];
     var fEq = UI.field('Equipamento *', UI.select('equipmentId', eqOpts, existing && existing.equipmentId));
     var fTitle = UI.field('Título *', UI.inputText('title', existing && existing.title, { required: true, placeholder: 'Ex.: Vazamento de óleo na caixa de engrenagens' }));
     var fDesc = UI.field('Descrição', UI.inputArea('description', existing && existing.description));
@@ -81,6 +82,8 @@ MX.Orders = (function () {
         durationHours: fDur.querySelector('input').value,
         observations: U.sanitizeText(fObs.querySelector('textarea').value, 2000)
       };
+      d.completedAt = d.status === 'concluida'
+        ? ((existing && existing.completedAt) || U.todayISO()) : '';
       var v = V.validateOrder(d);
       if (!v.ok) {
         UI.setError(fTitle, v.errors.title);
@@ -92,7 +95,8 @@ MX.Orders = (function () {
         UI.setError(fDue, v.errors.dueDate);
         UI.setError(fEst, v.errors.costEstimate);
         UI.setError(fAct, v.errors.costActual);
-        UI.setError(fDur, v.errors.laborHours);
+        UI.setError(fDur, v.errors.durationHours);
+        if (v.errors.completedAt) UI.setError(fOpen, v.errors.completedAt);
         UI.toast('Verifique os campos destacados.', 'erro');
         return;
       }
@@ -105,7 +109,7 @@ MX.Orders = (function () {
           var o = dbx.orders.filter(function (x) { return x.id === existing.id; })[0];
           if (!o) throw new Error('Ordem não encontrada.');
           ['title', 'description', 'equipmentId', 'type', 'priority', 'status', 'technicianId', 'openedAt', 'dueDate', 'observations'].forEach(function (k) { o[k] = d[k]; });
-          o.costEstimate = d.costEstimate; o.costActual = d.costActual; o.durationHours = d.durationHours;
+          o.costEstimate = d.costEstimate; o.costActual = d.costActual; o.durationHours = d.durationHours; o.laborHours = d.durationHours;
           if (d.status === 'concluida' && !o.completedAt) o.completedAt = U.todayISO();
           if (d.status !== 'concluida') o.completedAt = '';
           o.history = o.history || [];

@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — seed.js
+/* MaintenX v0.3.0 — seed.js
  * Dados demonstrativos (sempre marcados com demo: true).
  * São carregados apenas por escolha do usuário na primeira execução
  * ou em Configurações → Restaurar demonstração. Nunca recriados
@@ -65,9 +65,9 @@ MX.Seed = (function () {
       O.push({ t: 'Vazamento hidráulico na prensa', eq: 'PR-008', type: 'corretiva', pri: 'urgente', st: 'execucao', open: 14, due: 9, dur: null, cost: null, est: 3600, tec: 1, desc: 'Cilindro principal com gotejamento; aguardando vedação.' });
       /* ordens ativas variadas */
       O.push({ t: 'Ruído anormal no acoplamento', eq: 'CP-001', type: 'corretiva', pri: 'media', st: 'aguardando', open: 5, due: 3, dur: null, cost: null, est: 900, tec: 3, desc: 'Acoplamento elástico com desgaste; peça em compra.' });
-      O.push({ t: 'Inspeção termográfica do quadro', eq: 'QE-001', type: 'inspecao', pri: 'media', st: 'planejada', open: 2, due: 7, dur: null, cost: null, est: 0, tec: 0, desc: 'Rotina semestral de termografia.' });
-      O.push({ t: 'Medição de vibração do chiller', eq: 'CL-002', type: 'inspecao', pri: 'baixa', st: 'aberta', open: 1, due: 10, dur: null, cost: null, est: 0, tec: 2, desc: 'Check mensal de vibração nos compressores.' });
-      O.push({ t: 'Lubrificação programada da prensa', eq: 'PR-008', type: 'preventiva', pri: 'media', st: 'planejada', open: 3, due: 8, dur: null, cost: null, est: 300, tec: 1, desc: 'Roteiro de lubrificação trimestral.' });
+      O.push({ t: 'Inspeção termográfica do quadro', eq: 'QE-001', type: 'inspecao', pri: 'media', st: 'planejada', open: 2, due: -7, dur: null, cost: null, est: 0, tec: 0, desc: 'Rotina semestral de termografia.' });
+      O.push({ t: 'Medição de vibração do chiller', eq: 'CL-002', type: 'inspecao', pri: 'baixa', st: 'aberta', open: 1, due: -10, dur: null, cost: null, est: 0, tec: 2, desc: 'Check mensal de vibração nos compressores.' });
+      O.push({ t: 'Lubrificação programada da prensa', eq: 'PR-008', type: 'preventiva', pri: 'media', st: 'planejada', open: 3, due: -8, dur: null, cost: null, est: 300, tec: 1, desc: 'Roteiro de lubrificação trimestral.' });
       /* concluídas preventivas (taxa preventiva) */
       O.push({ t: 'Manutenção preventiva trimestral', eq: 'CP-001', type: 'preventiva', pri: 'media', st: 'concluida', open: 26, due: 24, done: 24, dur: 3.5, cost: 760, tec: 3, desc: 'Filtros, óleo e teste de segurança.' });
       O.push({ t: 'Aperto de conexões e termografia', eq: 'QE-001', type: 'preventiva', pri: 'media', st: 'concluida', open: 40, due: 38, done: 38, dur: 2.0, cost: 420, tec: 0, desc: 'Rotina semestral executada.' });
@@ -101,7 +101,8 @@ MX.Seed = (function () {
         { eq: 'MT-014', task: 'Inspeção visual e térmica do motor', freq: 30, type: 'dias', last: 38, check: ['Verificação visual geral', 'Inspeção de fixação', 'Ruídos anormais', 'Ventilação e temperatura', 'Registro de observações'] },
         { eq: 'CP-001', task: 'Verificação técnica do compressor', freq: 7, type: 'dias', last: 3, check: ['Nível de óleo', 'Pressão de operação', 'Drenagem de condensado', 'Vazamentos audíveis'] },
         { eq: 'QE-001', task: 'Inspeção termográfica do quadro', freq: 180, type: 'dias', last: 120, check: ['Termografia dos barramentos', 'Aperto de conexões', 'Estado dos disjuntores'] },
-        { eq: 'BH-003', task: 'Inspeção de vazamentos da bomba', freq: 15, type: 'dias', last: 10, check: ['Vedação do eixo', 'Manômetros', 'Fixação da base'] }
+        { eq: 'BH-003', task: 'Inspeção de vazamentos da bomba', freq: 15, type: 'dias', last: 10, check: ['Vedação do eixo', 'Manômetros', 'Fixação da base'] },
+        { eq: 'CP-001', task: 'Troca de óleo do compressor', freq: 500, type: 'horas', last: 40, usedHours: 620, check: ['Drenar óleo usado', 'Trocar filtro separador', 'Completar óleo novo', 'Teste de vazamento'] }
       ];
       plans.forEach(function (p) {
         var id = U.nextId(db, 'PLAN');
@@ -112,6 +113,9 @@ MX.Seed = (function () {
           frequencyType: p.type,
           frequencyValue: p.freq,
           lastDone: U.daysAgoISO(p.last),
+          lastDoneHours: p.type === 'horas'
+            ? Number((db.equipment.filter(function (e) { return e.id === eqIds[p.eq]; })[0] || {}).hours || 0) - (p.usedHours || 0)
+            : null,
           active: true,
           checklist: p.check,
           history: []

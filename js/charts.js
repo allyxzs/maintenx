@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — charts.js
+/* MaintenX v0.3.0 — charts.js
  * Gráficos em SVG puro (sem bibliotecas): barras, linha/área e rosca.
  * Todos com role/aria-label e cores temáticas via currentColor. */
 window.MX = window.MX || {};

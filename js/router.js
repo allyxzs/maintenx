@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — router.js
+/* MaintenX v0.3.0 — router.js
  * Shell da aplicação: menu lateral, topbar, rotas, tema, notificações.
  * Hash-routing compatível com file:// e GitHub Pages. */
 window.MX = window.MX || {};
@@ -173,7 +173,7 @@ MX.Router = (function () {
     bottom.className = 'sidebar-bottom';
     var ver = document.createElement('div');
     ver.className = 'mx-version';
-    ver.textContent = 'MaintenX v0.2.0 · dados locais, sem servidor';
+    ver.textContent = 'MaintenX v0.3.0 · dados locais, sem servidor';
     bottom.appendChild(ver);
     side.appendChild(bottom);
 

@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — metrics.js
+/* MaintenX v0.3.0 — metrics.js
  * Motor de indicadores. Puro: recebe listas, devolve números.
  *
  * Fórmulas (documentadas também no README):
@@ -118,24 +118,24 @@ MX.Metrics = (function () {
     });
   }
 
+  /* Custo do período = ordens (real das concluídas; estimado das ainda
+     abertas — concluída com real 0 é "sem custo", não vira estimativa)
+     + peças consumidas em saídas vinculadas a OS não cancelada. */
   function costs(db, from, to) {
-    var total = 0, parts = 0, labor = 0;
+    var base = 0, parts = 0;
+    var cancelled = {};
     db.orders.forEach(function (o) {
-      var base = (o.status === 'concluida' && o.completedAt) ? o.completedAt.slice(0, 10) : o.openedAt;
-      if (!inPeriod(base, from, to)) return;
-      if (o.status === 'cancelada') return;
-      var c = Number(o.costActual || 0);
-      if (!isFinite(c) || c <= 0) c = Number(o.costEstimate || 0);
-      if (isFinite(c)) total += c;
+      if (o.status === 'cancelada') { cancelled[o.id] = true; return; }
+      var when = (o.status === 'concluida' && o.completedAt) ? o.completedAt.slice(0, 10) : o.openedAt;
+      if (!inPeriod(when, from, to)) return;
+      var c = o.status === 'concluida' ? Number(o.costActual || 0) : Number(o.costEstimate || 0);
+      if (isFinite(c) && c > 0) base += c;
     });
-    /* consumo de peças registrado */
     (db.movements || []).forEach(function (m) {
-      if (m.type !== 'saida') return;
-      if (m.orderId && inPeriod(m.date, from, to)) {
-        parts += m.totalCost || 0;
-      }
+      if (m.type !== 'saida' || !m.orderId || cancelled[m.orderId]) return;
+      if (inPeriod(m.date, from, to) && isFinite(m.totalCost) && m.totalCost > 0) parts += m.totalCost;
     });
-    return { total: total, partsCost: parts, laborCost: total - parts };
+    return { total: base + parts, partsCost: parts, laborCost: base };
   }
 
   /* Série diária de disponibilidade simulada por defeitos/leituras —

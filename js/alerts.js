@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — alerts.js
+/* MaintenX v0.3.0 — alerts.js
  * Central de alertas: recalculada a partir dos dados a cada mudança.
  * Alertas lidos ficam no histórico (lista separada), nunca duplicados. */
 window.MX = window.MX || {};
@@ -45,10 +45,12 @@ MX.Alerts = (function () {
     });
 
     db.plans.filter(function (p) { return p.active; }).forEach(function (p) {
-      var due = p.nextDue || (p.frequencyType === 'dias' ? U.addDaysISO(p.lastDone, Number(p.frequencyValue)) : null);
-      if (due && U.diffDays(due, U.todayISO()) > 0) {
+      var info = MX.Preventive ? MX.Preventive.dueInfo(db, p) : { state: 'ok', due: null };
+      if (info.state === 'vencida') {
         var eq = db.equipment.filter(function (e) { return e.id === p.equipmentId; })[0];
-        push({ id: 'prevenc-' + p.id, cat: 'prevenc', severity: 'media', title: p.task, text: 'Vencida em ' + U.fmtDate(due) + (eq ? ' · ' + eq.code : '') + '.', link: 'preventivas', linkId: p.id, at: due });
+        push({ id: 'prevenc-' + p.id, cat: 'prevenc', severity: 'media', title: p.task,
+          text: (info.due ? 'Vencida em ' + U.fmtDate(info.due) : 'Vencida por horas de operação') +
+            (eq ? ' · ' + eq.code : '') + '.', link: 'preventivas', linkId: p.id, at: info.due });
       }
     });
 

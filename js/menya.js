@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — menya.js
+/* MaintenX v0.3.0 — menya.js
  * Menya é um motor local de análise operacional baseada em regras e
  * estatísticas descritivas. Não é modelo generativo, não usa rede e não
  * diagnostica equipamentos. Todas as recomendações carregam evidências,
@@ -33,7 +33,8 @@ MX.Menya = (function () {
       /* agrupamento simples por palavras de causa; mantém transparente */
       var cause = text.indexOf('superaquec') >= 0 ? 'superaquecimento' :
         text.indexOf('vazamento') >= 0 ? 'vazamento' :
-        text.indexOf('press') >= 0 ? 'pressão' : 'falha';
+        text.indexOf('press') >= 0 ? 'pressão' : null;
+      if (!cause) return; /* sem palavra-chave conhecida não agrupa: 3 falhas distintas não são recorrência */
       var group = key + '|' + cause;
       if (!map[group]) map[group] = { eq: key, cause: cause, orders: [] };
       map[group].orders.push(o);
@@ -58,7 +59,7 @@ MX.Menya = (function () {
   function excessiveMaintenance(db) {
     var out = [], cfg = settings(db), limit = Number(cfg.excessoManut || 8), from = U.daysAgoISO(180), to = U.todayISO();
     var map = {};
-    db.orders.filter(function (o) { return o.type === 'corretiva' && M.inPeriod(o.openedAt, from, to); }).forEach(function (o) {
+    db.orders.filter(function (o) { return o.type === 'corretiva' && o.status !== 'cancelada' && M.inPeriod(o.openedAt, from, to); }).forEach(function (o) {
       map[o.equipmentId] = (map[o.equipmentId] || 0) + 1;
     });
     Object.keys(map).forEach(function (id) {
@@ -95,10 +96,10 @@ MX.Menya = (function () {
   function lateOrders(db) {
     var late = M.lateOrders(db), out = [];
     late.slice(0, 10).forEach(function (o) {
-      var days = o.dueDate ? U.diffDays(o.dueDate, U.todayISO()) : U.diffDays(o.openedAt, U.todayISO());
+      var days = o.dueDate ? U.diffDays(o.dueDate, U.todayISO()) : U.diffDays(o.openedAt, U.todayISO()) - 7;
       out.push(rec('late-' + o.id, 'Ordem de serviço atrasada',
         o.id + ' está fora do prazo há ' + days + ' dia(s).', 'alta', o.equipmentId,
-        [o.id, 'Prazo: ' + U.fmtDate(o.dueDate), 'Status: ' + (U.STATUS[o.status] ? U.STATUS[o.status].label : o.status)],
+        [o.id, o.dueDate ? 'Prazo: ' + U.fmtDate(o.dueDate) : 'Sem prazo; aberta há ' + U.diffDays(o.openedAt, U.todayISO()) + ' dia(s)', 'Status: ' + (U.STATUS[o.status] ? U.STATUS[o.status].label : o.status)],
         'OS ativa com prazo anterior à data atual.',
         'Replanejar a ordem, confirmar recursos e registrar a justificativa da mudança.',
         'situação atual', 'Atraso não informa por si só a causa ou o risco operacional.'));
@@ -112,7 +113,7 @@ MX.Menya = (function () {
     return db.equipment.filter(function (e) { return e.criticality === 'critica' && e.state !== 'desativado'; }).map(function (e) {
       var r = rec('critical-' + e.id, 'Equipamento de criticidade crítica',
         eqName(db, e.id) + ' está classificado como crítico e requer controle prioritário.', 'alta', e.id,
-        ['Criticidade cadastrada: Crítica', 'Estado: ' + U.EQ_STATE[e.state].label],
+        ['Criticidade cadastrada: Crítica', 'Estado: ' + (U.EQ_STATE[e.state] ? U.EQ_STATE[e.state].label : e.state)],
         'Cadastro de criticidade = crítica.',
         'Manter plano preventivo vigente e revisar contingência operacional.', 'cadastro atual',
         'Criticidade é uma classificação cadastral; deve ser validada por engenharia e segurança.');
@@ -124,13 +125,19 @@ MX.Menya = (function () {
   function overduePreventive(db) {
     var out = [], today = U.todayISO();
     db.plans.filter(function (p) { return p.active; }).forEach(function (p) {
-      var due = p.nextDue || (p.frequencyType === 'dias' ? U.addDaysISO(p.lastDone, Number(p.frequencyValue)) : null);
-      if (due && U.diffDays(due, today) > 0) {
-        var days = U.diffDays(due, today);
+      var info = MX.Preventive ? MX.Preventive.dueInfo(db, p)
+        : { state: 'ok', due: null, days: null, remainingHours: null };
+      if (info.state === 'vencida') {
+        var atraso = p.frequencyType === 'horas'
+          ? U.fmtNum(Math.abs(info.remainingHours), 0) + ' h de operação além do intervalo'
+          : info.days + ' dia(s)';
         var r = rec('prev-overdue-' + p.id, 'Manutenção preventiva vencida',
-          p.task + ' está vencida há ' + days + ' dia(s).', 'alta', p.equipmentId,
-          ['Vencimento: ' + U.fmtDate(due), 'Periodicidade: ' + p.frequencyValue + ' ' + p.frequencyType],
-          'Data de vencimento do plano anterior à data atual.',
+          p.task + ' está vencida há ' + atraso + '.', 'alta', p.equipmentId,
+          [info.due ? 'Vencimento: ' + U.fmtDate(info.due) : 'Base: ' + U.fmtNum(p.lastDoneHours, 0) + ' h acumuladas',
+           'Periodicidade: ' + p.frequencyValue + ' ' + p.frequencyType],
+          p.frequencyType === 'horas'
+            ? 'Horas acumuladas do equipamento desde a última execução ≥ intervalo do plano.'
+            : 'Data de vencimento do plano anterior à data atual.',
           'Gerar uma OS preventiva e executar o checklist antes de encerrar.', 'situação atual',
           'A regra usa o último registro de execução e a periodicidade cadastrada.');
         r.equipmentName = eqName(db, p.equipmentId); out.push(r);
@@ -142,11 +149,11 @@ MX.Menya = (function () {
   /* 7. Estoque abaixo do mínimo */
   function lowStock(db) {
     var min = Number(settings(db).minEstoqueAlerta || 1);
-    return db.parts.filter(function (p) { return Number(p.qty) <= Number(p.min) + min - 1; }).map(function (p) {
+    return db.parts.filter(function (p) { return Number(p.qty) <= Number(p.min) + min; }).map(function (p) {
       return rec('stock-' + p.id, 'Estoque abaixo do mínimo',
         p.name + ' tem ' + p.qty + ' ' + p.unit + '(s); mínimo cadastrado: ' + p.min + '.', 'media', '',
         ['Saldo: ' + p.qty + ' ' + p.unit, 'Mínimo: ' + p.min + ' ' + p.unit, 'Local: ' + (p.location || 'não informado')],
-        'Quantidade disponível ≤ estoque mínimo.',
+        'Quantidade disponível ≤ estoque mínimo + tolerância configurada (' + min + ').',
         'Abrir solicitação de compra e evitar consumo sem reposição planejada.', 'saldo atual',
         'Não considera pedidos de compra em trânsito.');
     });
@@ -175,7 +182,7 @@ MX.Menya = (function () {
       var ce = db.equipment.filter(function (e) { return e.criticality === 'critica'; });
       return ce.length ? { text: ce.map(function (e) { return e.code + ' · ' + e.name + ' (' + U.EQ_STATE[e.state].label + ')' }).join('\n'), data: ce } : { text: 'Nenhum equipamento está classificado como crítico.' };
     }
-    if (q.indexOf('atras') >= 0 || q.indexOf('venc') >= 0 && q.indexOf('ord') >= 0) {
+    if (q.indexOf('atras') >= 0 || (q.indexOf('venc') >= 0 && q.indexOf('ord') >= 0)) {
       return s.lateOrders.length ? { text: s.lateOrders.map(function (o) { return o.id + ' — ' + o.title + ' (prazo ' + U.fmtDate(o.dueDate) + ')' }).join('\n'), data: s.lateOrders } : { text: 'Não há ordens atrasadas.' };
     }
     if ((q.indexOf('mais') >= 0 || q.indexOf('maior') >= 0) && q.indexOf('falh') >= 0) {
@@ -185,11 +192,11 @@ MX.Menya = (function () {
     if (q.indexOf('gasto') >= 0 || q.indexOf('custo') >= 0) {
       return { text: 'Custo registrado nos últimos 30 dias: ' + U.fmtMoney(s.costs.total) + '.', data: s.costs };
     }
-    if (q.indexOf('peç') >= 0 || q.indexOf('reposi') >= 0 || q.indexOf('estoque') >= 0) {
+    if (q.indexOf('peca') >= 0 || q.indexOf('reposi') >= 0 || q.indexOf('estoque') >= 0) {
       var low = db.parts.filter(function (p) { return p.qty <= p.min; });
       return low.length ? { text: low.map(function (p) { return p.name + ': ' + p.qty + ' ' + p.unit + ' (mínimo ' + p.min + ')' }).join('\n'), data: low } : { text: 'Nenhuma peça está abaixo do estoque mínimo.' };
     }
-    if (q.indexOf('prevent') >= 0 && (q.indexOf('venc') >= 0 || q.indexOf('atras') >= 0)) {
+    if ((q.indexOf('prevent') >= 0 || q.indexOf('plano') >= 0) && (q.indexOf('venc') >= 0 || q.indexOf('atras') >= 0)) {
       var pr = overduePreventive(db);
       return pr.length ? { text: pr.map(function (r) { return r.title + ' — ' + r.description }).join('\n'), data: pr } : { text: 'Não há manutenções preventivas vencidas.' };
     }

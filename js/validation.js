@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — validation.js
+/* MaintenX v0.3.0 — validation.js
  * Validação de entradas e das entidades de domínio. Puro: sem DOM, sem Store. */
 window.MX = window.MX || {};
 
@@ -23,12 +23,16 @@ MX.Valid = (function () {
 
   function num(v) {
     if (typeof v === 'number') return isFinite(v) ? v : NaN;
-    if (typeof v === 'string' && v.trim() !== '') {
-      /* aceita vírgula decimal (formato pt-BR) */
-      var n = Number(String(v).replace(/\s/g, '').replace(',', '.'));
-      return isFinite(n) ? n : NaN;
-    }
-    return NaN;
+    if (typeof v !== 'string') return NaN;
+    var s = v.replace(/\s/g, '');
+    if (!s) return NaN;
+    /* pt-BR: 1.500,50 e 1.500 (milhar) e 2,5; também aceita 2.5 do input number.
+       Hexadecimal, expoente e texto colado são rejeitados. */
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.');
+    else if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
+    var n = Number(s);
+    return isFinite(n) ? n : NaN;
   }
 
   function oneOf(v, list) { return list.indexOf(v) !== -1; }
@@ -81,8 +85,13 @@ MX.Valid = (function () {
       fail(e, 'costEstimate', 'Custo estimado deve ser um valor maior ou igual a zero.');
     if (d.costActual !== '' && d.costActual != null && (!isFinite(cr) || cr < 0))
       fail(e, 'costActual', 'Custo real deve ser um valor maior ou igual a zero.');
-    if (req(d.laborHours) && (!isFinite(num(d.laborHours)) || num(d.laborHours) < 0))
-      fail(e, 'laborHours', 'Horas de mão de obra devem ser um número maior ou igual a zero.');
+    var dur = d.durationHours != null && d.durationHours !== '' ? d.durationHours : d.laborHours;
+    if (req(dur) && (!isFinite(num(dur)) || num(dur) < 0))
+      fail(e, 'durationHours', 'Horas de execução devem ser um número maior ou igual a zero.');
+    if (req(d.completedAt) && !isISODate(String(d.completedAt).slice(0, 10)))
+      fail(e, 'completedAt', 'Data de conclusão inválida.');
+    if (req(d.completedAt) && isISODate(d.openedAt) && U.diffDays(d.openedAt, String(d.completedAt).slice(0, 10)) < 0)
+      fail(e, 'completedAt', 'A conclusão não pode ser anterior à abertura.');
     return { ok: Object.keys(e).length === 0, errors: e };
   }
 
@@ -107,6 +116,8 @@ MX.Valid = (function () {
     var fv = num(d.frequencyValue);
     if (!isFinite(fv) || fv <= 0) fail(e, 'frequencyValue', 'Informe um intervalo maior que zero.');
     if (d.frequencyType === 'dias' && fv > 3650) fail(e, 'frequencyValue', 'Intervalo máximo de 3.650 dias.');
+    if (d.frequencyType === 'horas' && fv > 1000000) fail(e, 'frequencyValue', 'Intervalo máximo de 1.000.000 de horas.');
+    if (req(d.lastDone) && !isISODate(d.lastDone)) fail(e, 'lastDone', 'Data da última execução inválida.');
     if (!Array.isArray(d.checklist) || d.checklist.length === 0)
       fail(e, 'checklist', 'Inclua ao menos um item de checklist.');
     return { ok: Object.keys(e).length === 0, errors: e };
@@ -122,22 +133,111 @@ MX.Valid = (function () {
     return { ok: Object.keys(e).length === 0, errors: e };
   }
 
-  /* Validação estrutural do arquivo de backup importado */
+  /* Validação profunda do backup: registros, enums, números, datas e vínculos.
+     Um backup adulterado não pode quebrar a interface nem inventar saldos. */
   function validateBackup(parsed) {
-    if (!parsed || typeof parsed !== 'object') return { ok: false, error: 'Arquivo não é um JSON válido.' };
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, error: 'Arquivo não é um JSON válido.' };
     if (parsed.app !== 'MaintenX' || parsed.kind !== 'backup')
       return { ok: false, error: 'Este arquivo não é um backup do MaintenX.' };
-    if (parsed.schema !== 1)
-      return { ok: false, error: 'Versão de backup incompatível (esperado esquema 1).' };
+    if (parsed.schema !== 1 && parsed.schema !== 2)
+      return { ok: false, error: 'Versão de backup incompatível (esperado esquema 1 ou 2).' };
     var d = parsed.data;
-    if (!d || typeof d !== 'object') return { ok: false, error: 'Backup sem bloco de dados.' };
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return { ok: false, error: 'Backup sem bloco de dados.' };
     var arrays = ['equipment', 'technicians', 'orders', 'plans', 'parts', 'movements'];
     for (var i = 0; i < arrays.length; i++) {
       if (!Array.isArray(d[arrays[i]])) return { ok: false, error: 'Backup inválido: falta a lista "' + arrays[i] + '".' };
       if (d[arrays[i]].length > 5000) return { ok: false, error: 'Backup muito grande (> 5.000 registros em "' + arrays[i] + '").' };
     }
-    if (!d.settings || typeof d.settings !== 'object' || !d.meta || typeof d.meta !== 'object')
+    if (!d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings) ||
+        !d.meta || typeof d.meta !== 'object' || Array.isArray(d.meta))
       return { ok: false, error: 'Backup inválido: faltam configurações ou metadados.' };
+    function bad(msg) { return { ok: false, error: 'Backup inválido: ' + msg }; }
+    function ids(list, nome) {
+      var seen = {};
+      for (var j = 0; j < list.length; j++) {
+        var r = list[j];
+        if (!r || typeof r !== 'object' || Array.isArray(r)) return nome + ' contém registro que não é um objeto.';
+        if (!req(r.id) || typeof r.id !== 'string') return nome + ' contém registro sem id.';
+        if (seen[r.id]) return nome + ' contém id duplicado "' + r.id + '".';
+        seen[r.id] = true;
+      }
+      return null;
+    }
+    var idSets = {};
+    for (var a = 0; a < arrays.length; a++) {
+      var err = ids(d[arrays[a]], arrays[a]);
+      if (err) return bad(err);
+      idSets[arrays[a]] = {};
+      d[arrays[a]].forEach(function (r) { idSets[arrays[a]][r.id] = true; });
+    }
+    function nonNeg(v) { return typeof v === 'number' && isFinite(v) && v >= 0; }
+    for (var e1 = 0; e1 < d.equipment.length; e1++) {
+      var eq = d.equipment[e1];
+      if (!req(eq.code) || !req(eq.name) || !isISODate(eq.installDate || '') || !nonNeg(eq.hours) ||
+          !oneOf(eq.state, ['operacional', 'manutencao', 'indisponivel', 'observacao', 'desativado']) ||
+          !oneOf(eq.criticality, ['baixa', 'media', 'alta', 'critica']))
+        return bad('equipamento "' + eq.id + '" com campos inválidos.');
+    }
+    for (var t1 = 0; t1 < d.technicians.length; t1++) {
+      var tc = d.technicians[t1];
+      if (!req(tc.name) || !oneOf(tc.availability, ['disponivel', 'em_tarefa', 'ferias', 'afastado']))
+        return bad('técnico "' + tc.id + '" com campos inválidos.');
+    }
+    for (var o1 = 0; o1 < d.orders.length; o1++) {
+      var o = d.orders[o1];
+      if (!req(o.title) || !idSets.equipment[o.equipmentId] ||
+          (o.technicianId && !idSets.technicians[o.technicianId]) ||
+          (o.planId && !idSets.plans[o.planId]) ||
+          !oneOf(o.type, ['corretiva', 'preventiva', 'inspecao', 'melhoria']) ||
+          !oneOf(o.priority, ['baixa', 'media', 'alta', 'urgente']) ||
+          !oneOf(o.status, ['aberta', 'planejada', 'execucao', 'aguardando', 'concluida', 'cancelada']) ||
+          !isISODate(o.openedAt || '') ||
+          (o.dueDate && !isISODate(o.dueDate)) ||
+          (o.completedAt && !isISODate(String(o.completedAt).slice(0, 10))) ||
+          !nonNeg(Number(o.costEstimate || 0)) || !nonNeg(Number(o.costActual || 0)) ||
+          !nonNeg(Number(o.durationHours || 0)))
+        return bad('ordem "' + o.id + '" com campos ou vínculos inválidos.');
+    }
+    for (var p1 = 0; p1 < d.plans.length; p1++) {
+      var pl = d.plans[p1];
+      if (!req(pl.task) || !idSets.equipment[pl.equipmentId] ||
+          !oneOf(pl.frequencyType, ['dias', 'horas']) ||
+          !(typeof pl.frequencyValue === 'number' && isFinite(pl.frequencyValue) && pl.frequencyValue > 0) ||
+          (pl.lastDone && !isISODate(pl.lastDone)) ||
+          (pl.lastDoneHours != null && !nonNeg(pl.lastDoneHours)) ||
+          !Array.isArray(pl.checklist))
+        return bad('plano "' + pl.id + '" com campos ou vínculos inválidos.');
+    }
+    for (var q1 = 0; q1 < d.parts.length; q1++) {
+      var pt = d.parts[q1];
+      if (!req(pt.code) || !req(pt.name) || !nonNeg(pt.qty) || !nonNeg(pt.min) || !nonNeg(pt.unitPrice))
+        return bad('peça "' + pt.id + '" com campos inválidos.');
+    }
+    for (var m1 = 0; m1 < d.movements.length; m1++) {
+      var mv = d.movements[m1];
+      if (!idSets.parts[mv.partId] || (mv.orderId && !idSets.orders[mv.orderId]) ||
+          !oneOf(mv.type, ['entrada', 'saida', 'ajuste']) ||
+          !(typeof mv.qty === 'number' && isFinite(mv.qty) && mv.qty >= 0) ||
+          (mv.date && !isISODate(mv.date)))
+        return bad('movimentação "' + mv.id + '" com campos ou vínculos inválidos.');
+    }
+    if (d.counters != null) {
+      if (typeof d.counters !== 'object' || Array.isArray(d.counters)) return bad('leituras de contador inválidas.');
+      var ckeys = Object.keys(d.counters);
+      for (var c = 0; c < ckeys.length; c++) {
+        var reads = d.counters[ckeys[c]];
+        if (!Array.isArray(reads) || reads.length > 5000) return bad('leituras do equipamento "' + ckeys[c] + '" inválidas.');
+        for (var r1 = 0; r1 < reads.length; r1++) {
+          if (!reads[r1] || !isISODate(reads[r1].date || '') || !(typeof reads[r1].hours === 'number' && isFinite(reads[r1].hours) && reads[r1].hours > 0))
+            return bad('leitura de contador inválida em "' + ckeys[c] + '".');
+        }
+      }
+    }
+    ['alertsRead', 'menyaDismissed'].forEach(function (k) {
+      if (d[k] != null && (!Array.isArray(d[k]) || d[k].length > 5000)) d[k] = [];
+    });
+    if (d.settings.tech != null && (typeof d.settings.tech !== 'object' || Array.isArray(d.settings.tech)))
+      return bad('limites da Menya inválidos.');
     return { ok: true, data: d };
   }
 

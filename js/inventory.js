@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — inventory.js
+/* MaintenX v0.3.0 — inventory.js
  * Estoque de peças: CRUD, entradas/saídas/ajustes com validação transacional,
  * consumo por OS, histórico e exportação CSV. Estoque negativo é impossível. */
 window.MX = window.MX || {};
@@ -17,6 +17,21 @@ MX.Inventory = (function () {
       if (q && U.norm([p.code, p.name, p.location].join(' ')).indexOf(q) === -1) return false;
       return true;
     });
+  }
+
+  /* Regra pura do saldo: devolve {before, after} ou lança erro.
+     Ajuste define o saldo absoluto; saída nunca deixa negativo. */
+  function applyMovement(part, type, qty) {
+    var before = Number(part.qty);
+    var after = before;
+    if (type === 'entrada') after = before + qty;
+    else if (type === 'saida') {
+      if (qty > before) throw new Error('Saldo insuficiente: há apenas ' + before + ' ' + part.unit + ' em estoque.');
+      after = before - qty;
+    } else if (type === 'ajuste') after = qty;
+    else throw new Error('Tipo de movimentação inválido.');
+    if (!(after >= 0) || !isFinite(after)) throw new Error('A movimentação deixaria o estoque negativo.');
+    return { before: before, after: after };
   }
 
   function form(db, existing, onDone) {
@@ -142,14 +157,8 @@ MX.Inventory = (function () {
       var r = MX.Store.tx(function (dbx) {
         var p = dbx.parts.filter(function (x) { return x.id === part.id; })[0];
         if (!p) throw new Error('Peça não encontrada.');
-        var before = Number(p.qty);
-        var after = before;
-        if (d.type === 'entrada') after = before + qty;
-        else if (d.type === 'saida') {
-          if (qty > before) throw new Error('Saldo insuficiente: há apenas ' + before + ' ' + p.unit + ' em estoque.');
-          after = before - qty;
-        } else { after = qty; } /* ajuste define o saldo absoluto */
-        if (after < 0) throw new Error('A movimentação deixaria o estoque negativo.');
+        var mv = applyMovement(p, d.type, qty);
+        var before = mv.before, after = mv.after;
         p.qty = after;
         var unitPrice = Number(p.unitPrice) || 0;
         var absQty = Math.abs(after - before);
@@ -191,6 +200,11 @@ MX.Inventory = (function () {
       UI.toast(ok ? 'CSV exportado.' : 'Não foi possível exportar.', ok ? 'ok' : 'erro');
     });
     btns.appendChild(csv);
+    var imp = document.createElement('button');
+    imp.className = 'mx-btn mx-btn-ghost';
+    imp.textContent = 'Importar CSV';
+    imp.addEventListener('click', function () { MX.Importer.dialog('pecas', refresh); });
+    btns.appendChild(imp);
     var novo = document.createElement('button');
     novo.className = 'mx-btn mx-btn-primary';
     novo.textContent = '+ Nova peça';
@@ -289,5 +303,5 @@ MX.Inventory = (function () {
     m.body.appendChild(t.wrap);
   }
 
-  return { render: render, form: form, movementForm: movementForm, filtered: filtered };
+  return { render: render, form: form, movementForm: movementForm, filtered: filtered, applyMovement: applyMovement };
 })();

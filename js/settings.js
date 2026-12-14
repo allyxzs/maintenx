@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — settings.js
+/* MaintenX v0.3.0 — settings.js
  * Configurações: identidade, tema, formatos, regras da Menya,
  * backup (exportar/importar/validar), demonstração e limpeza. */
 window.MX = window.MX || {};
@@ -110,7 +110,7 @@ MX.Settings = (function () {
       var vals = {}, bad = false;
       defs.forEach(function (d) {
         var n = MX.Valid.num(fields[d[0]].querySelector('input').value);
-        if (!isFinite(n) || n < d[2]) { UI.setError(fields[d[0]], 'Valor inválido (mínimo ' + d[2] + ').'); bad = true; }
+        if (!isFinite(n) || n < d[2] || n > d[3]) { UI.setError(fields[d[0]], 'Valor inválido (entre ' + d[2] + ' e ' + d[3] + ').'); bad = true; }
         else { UI.setError(fields[d[0]], ''); vals[d[0]] = n; }
       });
       if (bad) { UI.toast('Corrija os limites destacados.', 'erro'); return; }

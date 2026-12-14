@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — equipment.js
+/* MaintenX v0.3.0 — equipment.js
  * Gestão de ativos: CRUD controlado, ficha técnica, histórico,
  * leituras de horas (contadores) e proteção de relacionamentos. */
 window.MX = window.MX || {};
@@ -249,6 +249,11 @@ MX.Equipment = (function () {
     novo.className = 'mx-btn mx-btn-primary';
     novo.textContent = '+ Novo equipamento';
     novo.addEventListener('click', function () { form(db, null, function () { refresh('equipamentos'); }); });
+    var imp = document.createElement('button');
+    imp.className = 'mx-btn mx-btn-ghost';
+    imp.textContent = 'Importar CSV';
+    imp.addEventListener('click', function () { MX.Importer.dialog('equipamentos', refresh); });
+    btns.appendChild(imp);
     btns.appendChild(novo);
     head.appendChild(btns);
     container.appendChild(head);

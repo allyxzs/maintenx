@@ -1,4 +1,4 @@
-/* MaintenX v0.2.0 — preventive.js
+/* MaintenX v0.3.0 — preventive.js
  * Planos preventivos: cadastro com periodicidade (dias ou horas),
  * calendário (vencidas/próximas), geração de OS com prevenção de duplicidade. */
 window.MX = window.MX || {};
@@ -7,21 +7,48 @@ MX.Preventive = (function () {
   'use strict';
   var U = MX.U, V = MX.Valid, UI = MX.UI;
 
-  /* Data do próximo vencimento */
+  /* Vencimento do plano.
+     - dias: lastDone + intervalo → data.
+     - horas: (horas acumuladas do equipamento − lastDoneHours) ≥ intervalo.
+       Sem lastDoneHours (plano antigo migrado) o estado é "sem-base":
+       não inventamos vencimento; executar o plano define a base. */
   function nextDue(p) {
-    if (p.nextDue) return p.nextDue;
     if (p.frequencyType === 'dias') return U.addDaysISO(p.lastDone, Number(p.frequencyValue));
-    /* baseado em horas: usa média de horas/dia do equipamento (contador) — sem leituras, sem previsão */
     return null;
   }
 
-  function dueInfo(p) {
+  function dueInfo(db, p) {
+    if (!p && db && db.frequencyType) { p = db; db = null; }
+    if (p.frequencyType === 'horas') {
+      var eq = db ? db.equipment.filter(function (e) { return e.id === p.equipmentId; })[0] : null;
+      if (!eq || p.lastDoneHours == null || !isFinite(Number(p.lastDoneHours)))
+        return { due: null, days: null, state: 'sem-base', remainingHours: null, usedHours: null };
+      var used = Number(eq.hours || 0) - Number(p.lastDoneHours);
+      var remaining = Number(p.frequencyValue) - used;
+      if (remaining <= 0) return { due: null, days: null, state: 'vencida', remainingHours: remaining, usedHours: used };
+      if (remaining <= Math.max(1, Number(p.frequencyValue) * 0.1))
+        return { due: null, days: null, state: 'proxima', remainingHours: remaining, usedHours: used };
+      return { due: null, days: null, state: 'ok', remainingHours: remaining, usedHours: used };
+    }
     var due = nextDue(p);
-    if (!due) return { due: null, days: null, state: 'horas' };
+    if (!due) return { due: null, days: null, state: 'sem-base', remainingHours: null, usedHours: null };
     var days = U.diffDays(U.todayISO(), due);
-    if (days < 0) return { due: due, days: -days, state: 'vencida' };
-    if (days <= 7) return { due: due, days: days, state: 'proxima' };
-    return { due: due, days: days, state: 'ok' };
+    if (days < 0) return { due: due, days: -days, state: 'vencida', remainingHours: null, usedHours: null };
+    if (days <= 7) return { due: due, days: days, state: 'proxima', remainingHours: null, usedHours: null };
+    return { due: due, days: days, state: 'ok', remainingHours: null, usedHours: null };
+  }
+
+  function dueLabel(info, p) {
+    if (info.state === 'vencida') return p.frequencyType === 'horas'
+      ? 'Vencida há ' + U.fmtNum(Math.abs(info.remainingHours), 0) + ' h de operação'
+      : 'Vencida há ' + info.days + ' d';
+    if (info.state === 'proxima') return p.frequencyType === 'horas'
+      ? 'Vence em ' + U.fmtNum(info.remainingHours, 0) + ' h de operação'
+      : 'Vence em ' + info.days + ' d';
+    if (info.state === 'sem-base') return 'Sem base de horas — execute para definir';
+    return p.frequencyType === 'horas'
+      ? 'Em dia · restam ' + U.fmtNum(info.remainingHours, 0) + ' h'
+      : 'Em dia';
   }
 
   /* Existe OS preventiva em aberto para este plano? */
@@ -105,7 +132,14 @@ MX.Preventive = (function () {
         r = MX.Store.tx(function (dbx) {
           var p = dbx.plans.filter(function (x) { return x.id === existing.id; })[0];
           if (!p) throw new Error('Plano não encontrado.');
+          var keepBase = p.frequencyType === 'horas' && d.frequencyType === 'horas' &&
+            p.equipmentId === d.equipmentId && p.lastDoneHours != null;
           Object.keys(d).forEach(function (k) { p[k] = d[k]; });
+          if (p.frequencyType === 'horas' && !keepBase) {
+            var eqx = dbx.equipment.filter(function (e) { return e.id === p.equipmentId; })[0];
+            p.lastDoneHours = eqx ? Number(eqx.hours || 0) : null;
+          }
+          if (p.frequencyType === 'dias') p.lastDoneHours = null;
           p.nextDue = p.frequencyType === 'dias' ? U.addDaysISO(p.lastDone, p.frequencyValue) : null;
           return { entity: 'plans' };
         });
@@ -117,6 +151,8 @@ MX.Preventive = (function () {
             equipmentId: d.equipmentId, task: d.task,
             frequencyType: d.frequencyType, frequencyValue: d.frequencyValue,
             lastDone: d.lastDone,
+            lastDoneHours: d.frequencyType === 'horas'
+              ? Number((dbx.equipment.filter(function (e) { return e.id === d.equipmentId; })[0] || {}).hours || 0) : null,
             nextDue: d.frequencyType === 'dias' ? U.addDaysISO(d.lastDone, d.frequencyValue) : null,
             active: true, checklist: d.checklist, history: []
           });
@@ -164,6 +200,10 @@ MX.Preventive = (function () {
         var px = dbx.plans.filter(function (x) { return x.id === p.id; })[0];
         if (!px) throw new Error('Plano não encontrado.');
         px.lastDone = U.todayISO();
+        if (px.frequencyType === 'horas') {
+          var eqr = dbx.equipment.filter(function (e) { return e.id === px.equipmentId; })[0];
+          px.lastDoneHours = eqr ? Number(eqr.hours || 0) : null;
+        }
         px.nextDue = px.frequencyType === 'dias' ? U.addDaysISO(px.lastDone, px.frequencyValue) : null;
         px.history = px.history || [];
         px.history.push({ at: U.nowISO(), text: 'Checklist executado integralmente (' + checks.length + ' itens).' });
@@ -203,11 +243,11 @@ MX.Preventive = (function () {
     }
 
     /* painel de situação */
-    var stats = { vencida: 0, proxima: 0, ok: 0, horas: 0 };
-    plans.forEach(function (p) { stats[dueInfo(p).state]++; });
+    var stats = { vencida: 0, proxima: 0, ok: 0, 'sem-base': 0 };
+    plans.forEach(function (p) { stats[dueInfo(db, p).state]++; });
     var bar = document.createElement('div');
     bar.className = 'mx-statbar';
-    [['Vencidas', stats.vencida, 'sev-alta'], ['Próximas de vencer (≤ 7 dias)', stats.proxima, 'sev-media'], ['Em dia', stats.ok, 'sev-baixa'], ['Por horas de operação', stats.horas, 'sev-info']].forEach(function (s) {
+    [['Vencidas', stats.vencida, 'sev-alta'], ['Próximas de vencer (≤ 7 dias)', stats.proxima, 'sev-media'], ['Em dia', stats.ok, 'sev-baixa'], ['Sem base de horas', stats['sem-base'], 'sev-info']].forEach(function (s) {
       var b = document.createElement('div');
       b.className = 'mx-statbox ' + s[2];
       var n = document.createElement('strong'); n.textContent = s[1];
@@ -217,15 +257,50 @@ MX.Preventive = (function () {
     });
     container.appendChild(bar);
 
+    /* Agenda dos próximos 30 dias (+ vencidas e planos por horas) */
+    var agenda = plans.map(function (p) { return { p: p, info: dueInfo(db, p) }; })
+      .filter(function (x) {
+        return x.info.state === 'vencida' || x.info.state === 'sem-base' ||
+          (x.p.frequencyType === 'horas' && x.info.state === 'proxima') ||
+          (x.info.due && U.diffDays(U.todayISO(), x.info.due) <= 30);
+      })
+      .sort(function (a, b) {
+        var rank = { vencida: 0, proxima: 1, 'sem-base': 2, ok: 3 };
+        if (rank[a.info.state] !== rank[b.info.state]) return rank[a.info.state] - rank[b.info.state];
+        return String(a.info.due || '9999').localeCompare(String(b.info.due || '9999'));
+      });
+    var ag = document.createElement('section');
+    ag.className = 'mx-agenda';
+    var agH = document.createElement('h3');
+    agH.textContent = 'Agenda preventiva — vencidas e próximos 30 dias';
+    ag.appendChild(agH);
+    if (!agenda.length) {
+      var agP = document.createElement('p');
+      agP.className = 'mx-muted';
+      agP.textContent = 'Nada vencido nem vencendo nos próximos 30 dias.';
+      ag.appendChild(agP);
+    } else {
+      agenda.forEach(function (x) {
+        var eqa = db.equipment.filter(function (e) { return e.id === x.p.equipmentId; })[0];
+        var item = document.createElement('div');
+        item.className = 'mx-agenda-item sev-border-' + (x.info.state === 'vencida' ? 'alta' : x.info.state === 'proxima' ? 'media' : 'info');
+        var when = document.createElement('strong');
+        when.textContent = x.info.due ? U.fmtDate(x.info.due) : (x.p.frequencyType === 'horas' ? 'por horas' : '—');
+        var what = document.createElement('span');
+        what.textContent = x.p.task + (eqa ? ' · ' + eqa.code : '') + ' — ' + dueLabel(x.info, x.p);
+        item.appendChild(when); item.appendChild(what);
+        ag.appendChild(item);
+      });
+    }
+    container.appendChild(ag);
+
     var t = UI.table(['Plano', 'Equipamento', 'Periodicidade', 'Última execução', 'Situação', 'Ações']);
     plans.forEach(function (p) {
       var eq = db.equipment.filter(function (e) { return e.id === p.equipmentId; })[0];
-      var info = dueInfo(p);
-      var st;
-      if (info.state === 'vencida') st = UI.chip('Vencida há ' + info.days + ' d', 'sev-alta');
-      else if (info.state === 'proxima') st = UI.chip('Vence em ' + info.days + ' d', 'sev-media');
-      else if (info.state === 'horas') st = UI.chip('Por horas de operação', 'sev-info');
-      else st = UI.chip('Em dia', 'sev-baixa');
+      var info = dueInfo(db, p);
+      var st = UI.chip(dueLabel(info, p),
+        info.state === 'vencida' ? 'sev-alta' : info.state === 'proxima' ? 'sev-media' :
+        info.state === 'sem-base' ? 'sev-info' : 'sev-baixa');
       var acts = document.createElement('div');
       acts.className = 'mx-row-actions';
       var run = UI.link('Executar', function () { run(db, p, refresh); });
@@ -244,5 +319,5 @@ MX.Preventive = (function () {
     container.appendChild(t.wrap);
   }
 
-  return { render: render, form: form, generateOrder: generateOrder, nextDue: nextDue, dueInfo: dueInfo, hasOpenOrder: hasOpenOrder };
+  return { render: render, form: form, generateOrder: generateOrder, nextDue: nextDue, dueInfo: dueInfo, dueLabel: dueLabel, hasOpenOrder: hasOpenOrder };
 })();
